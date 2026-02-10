@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # prompt-builder.sh — Construct action-specific prompts for claude -p
 # Requires state-parser.sh to be sourced first (uses GSD_* globals)
+#
+# VALIDATED: GSD slash commands (/gsd:plan-phase, /gsd:execute-phase, etc.)
+# work correctly in claude -p mode. Tested during Plan 01-02 implementation.
+# The command-reference prompts are the default and preferred approach.
 
 # build_prompt — Takes action type as $1 (plan/execute/verify), returns prompt on stdout
 build_prompt() {

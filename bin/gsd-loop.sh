@@ -20,11 +20,26 @@ LOG_DIR=".gsd-loop/logs"  # relative to project root
 VERBOSE=false
 DRY_RUN=false
 
+# Loop state tracking
+exit_reason="unknown"
+iteration=0
+
+# log — Print timestamped message with [GSD-LOOP] prefix
+log() {
+    echo "[GSD-LOOP $(date '+%H:%M:%S')] $*"
+}
+
 # cleanup — Called on SIGINT/SIGTERM
 cleanup() {
     echo ""
-    echo "[GSD-LOOP] Loop interrupted. Exiting cleanly."
-    exit 0
+    log "Loop interrupted by signal"
+    log "=== GSD Loop Summary ==="
+    log "Iterations completed: $iteration"
+    log "Exit reason: interrupted"
+    if [ -n "${GSD_PHASE_NUMBER:-}" ]; then
+        log "Final state: Phase $GSD_PHASE_NUMBER, Status: ${GSD_STATUS:-unknown}"
+    fi
+    exit 130
 }
 
 # print_usage — Display help message
@@ -118,41 +133,127 @@ if ! parse_state_file ".planning/STATE.md"; then
     exit 1
 fi
 
+# Create log directory if it doesn't exist
+mkdir -p "$LOG_DIR"
+
 # Print startup banner
-echo "[GSD-LOOP] GSD Loop starting"
-echo "[GSD-LOOP] Phase: ${GSD_PHASE_NUMBER} of ${GSD_TOTAL_PHASES} (${GSD_PHASE_NAME})"
-echo "[GSD-LOOP] Status: ${GSD_STATUS}"
-echo "[GSD-LOOP] Progress: ${GSD_PROGRESS}%"
-echo "[GSD-LOOP] Max iterations: ${MAX_ITERATIONS}"
+log "GSD Loop starting"
+log "Phase: ${GSD_PHASE_NUMBER} of ${GSD_TOTAL_PHASES} (${GSD_PHASE_NAME})"
+log "Status: ${GSD_STATUS}"
+log "Progress: ${GSD_PROGRESS}%"
+log "Max iterations: ${MAX_ITERATIONS}"
 
 if [ "$VERBOSE" = true ]; then
-    echo "[GSD-LOOP] Verbose mode enabled"
+    log "Verbose mode enabled"
 fi
 
 if [ "$DRY_RUN" = true ]; then
-    echo "[GSD-LOOP] Dry-run mode enabled (will not execute)"
+    log "Dry-run mode enabled (will not execute)"
 fi
 
 echo ""
 
-# Determine next action
-next_action=$(determine_action)
-echo "[GSD-LOOP] Next action: ${next_action}"
+# Main execution loop
+exit_reason="max_iterations"
+
+while [ "$iteration" -lt "$MAX_ITERATIONS" ]; do
+    iteration=$((iteration + 1))
+
+    # Step 1: Re-parse state (LOOP-02)
+    # Re-read STATE.md every iteration — never trust previous iteration's state
+    if ! parse_state_file ".planning/STATE.md"; then
+        log "ERROR: Failed to parse STATE.md on iteration $iteration"
+        exit_reason="state_parse_error"
+        break
+    fi
+
+    # Step 2: Determine next action (LOOP-03)
+    action=$(determine_action)
+    log "Iteration $iteration: Phase $GSD_PHASE_NUMBER, Action: $action"
+
+    # Step 3: Check for completion
+    if [ "$action" = "complete" ]; then
+        # Check if ALL phases are complete or just current one
+        if is_milestone_complete; then
+            exit_reason="milestone_complete"
+            log "Milestone complete! All phases done."
+            break
+        else
+            # Current phase complete, advance to next phase
+            log "Phase $GSD_PHASE_NUMBER complete. Advancing..."
+            # The next parse_state_file will pick up the new phase
+            # GSD workflows handle phase advancement in STATE.md
+        fi
+    fi
+
+    # Step 4: Build prompt (LOOP-04)
+    prompt=$(build_prompt "$action")
+    if [ -z "$prompt" ]; then
+        log "ERROR: Empty prompt for action '$action'"
+        exit_reason="empty_prompt"
+        break
+    fi
+
+    # Step 5: Handle --dry-run
+    if [ "$DRY_RUN" = "true" ]; then
+        log "DRY RUN — would invoke claude -p with:"
+        echo "---"
+        echo "$prompt"
+        echo "---"
+        exit_reason="dry_run"
+        break
+    fi
+
+    # Step 6: Verbose mode - show prompt before execution
+    if [ "$VERBOSE" = "true" ]; then
+        log "Prompt:"
+        echo "$prompt"
+        echo "---"
+    fi
+
+    # Step 7: Invoke Claude (LOOP-01, LOOP-05)
+    log "Invoking claude -p (iteration $iteration)..."
+    claude_exit_code=0
+    claude -p "$prompt" || claude_exit_code=$?
+
+    if [ "$claude_exit_code" -ne 0 ]; then
+        log "WARNING: claude exited with code $claude_exit_code"
+        # Don't fail immediately — Claude might have partially succeeded
+        # Circuit breaker (Phase 2) will catch true stagnation
+    fi
+
+    # Step 8: Post-iteration delay
+    if [ "$iteration" -lt "$MAX_ITERATIONS" ]; then
+        log "Sleeping ${ITERATION_DELAY}s before next iteration..."
+        sleep "$ITERATION_DELAY"
+    fi
+done
+
+# Exit summary
 echo ""
+log "=== GSD Loop Summary ==="
+log "Iterations completed: $iteration"
+log "Exit reason: $exit_reason"
+log "Final state: Phase $GSD_PHASE_NUMBER, Status: $GSD_STATUS"
 
-# Main loop placeholder (Plan 02 will fill this in)
-echo "[GSD-LOOP] Loop logic not yet implemented. State parsed successfully."
-echo "[GSD-LOOP] Phase: $GSD_PHASE_NUMBER, Status: $GSD_STATUS"
-echo "[GSD-LOOP] Next action: ${next_action}"
-
-# In dry-run mode, show the prompt that would be used
-if [ "$DRY_RUN" = true ]; then
-    echo ""
-    echo "[GSD-LOOP] Prompt that would be sent to claude -p:"
-    echo "---"
-    build_prompt "$next_action"
-    echo "---"
-fi
-
-echo ""
-echo "[GSD-LOOP] Exiting (skeleton implementation)."
+# Set exit code based on reason
+case "$exit_reason" in
+    milestone_complete)
+        exit 0
+        ;;
+    dry_run)
+        exit 0
+        ;;
+    state_parse_error)
+        exit 1
+        ;;
+    empty_prompt)
+        exit 1
+        ;;
+    max_iterations)
+        exit 2
+        ;;
+    *)
+        exit 1
+        ;;
+esac

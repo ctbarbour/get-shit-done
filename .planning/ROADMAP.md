@@ -12,7 +12,7 @@ Transform GSD from manually-driven to fully autonomous milestone execution throu
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Core Loop + State Integration** - Working loop that executes one full GSD action
+- [x] **Phase 1: Core Loop + State Integration** - Working loop that executes one full GSD action
 - [ ] **Phase 2: Circuit Breaker + Safety** - Stagnation detection and safe exit conditions
 - [ ] **Phase 3: Production Polish** - CLI interface, logging, and testing
 
@@ -31,8 +31,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Plans:** 2 plans
 
 Plans:
-- [ ] 01-01-PLAN.md — State parser, prompt builder, and script skeleton
-- [ ] 01-02-PLAN.md — Main execution loop and end-to-end validation
+- [x] 01-01-PLAN.md — State parser, prompt builder, and script skeleton
+- [x] 01-02-PLAN.md — Main execution loop and end-to-end validation
 
 ### Phase 2: Circuit Breaker + Safety
 **Goal**: Loop safely detects stagnation, progress, and completion without burning tokens
@@ -71,6 +71,6 @@ Phases execute in numeric order: 1 → 2 → 3
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Core Loop + State Integration | 0/2 | Planned | - |
+| 1. Core Loop + State Integration | 2/2 | ✓ Complete | 2026-02-10 |
 | 2. Circuit Breaker + Safety | 0/? | Not started | - |
 | 3. Production Polish | 0/? | Not started | - |

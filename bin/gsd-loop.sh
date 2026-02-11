@@ -27,6 +27,7 @@ DRY_RUN=false
 # Loop state tracking
 exit_reason="unknown"
 iteration=0
+ITERATION_LOG=""
 
 # log — Print timestamped message with [GSD-LOOP] prefix
 log() {
@@ -115,6 +116,7 @@ done
 
 # Setup signal trap
 trap cleanup SIGINT SIGTERM
+trap '' PIPE
 
 # Pre-flight validation (CLI-03)
 
@@ -203,6 +205,9 @@ while [ "$iteration" -lt "$MAX_ITERATIONS" ]; do
         log "WARNING: Could not hash STATE.md before iteration"
     fi
 
+    # Step 3.6: Generate iteration log filename (OBSV-01)
+    ITERATION_LOG="${LOG_DIR}/$(date '+%Y-%m-%d_%H-%M-%S')_iter-$(printf '%03d' $iteration).log"
+
     # Step 4: Build prompt (LOOP-04)
     prompt=$(build_prompt "$action")
     if [ -z "$prompt" ]; then
@@ -228,10 +233,14 @@ while [ "$iteration" -lt "$MAX_ITERATIONS" ]; do
         echo "---"
     fi
 
-    # Step 7: Invoke Claude (LOOP-01, LOOP-05)
+    # Step 7: Invoke Claude (LOOP-01, LOOP-05, OBSV-01)
     log "Invoking claude -p (iteration $iteration)..."
     claude_exit_code=0
-    claude -p "$prompt" || claude_exit_code=$?
+    claude -p "$prompt" 2>&1 | tee -a "$ITERATION_LOG" || true
+    claude_exit_code=${PIPESTATUS[0]}
+
+    # Create latest.log symlink
+    ln -sf "$(basename "$ITERATION_LOG")" "${LOG_DIR}/latest.log"
 
     if [ "$claude_exit_code" -ne 0 ]; then
         log "WARNING: claude exited with code $claude_exit_code"

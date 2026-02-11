@@ -16,6 +16,10 @@ MAX_ITERATIONS=50
 ITERATION_DELAY=5  # seconds between iterations
 LOG_DIR=".gsd-loop/logs"  # relative to project root
 
+# Circuit breaker configuration (SAFE-01, SAFE-02)
+CB_NO_PROGRESS_THRESHOLD=3  # Halt after N consecutive no-progress iterations
+consecutive_no_progress=0
+
 # Command-line flags
 VERBOSE=false
 DRY_RUN=false
@@ -186,6 +190,12 @@ while [ "$iteration" -lt "$MAX_ITERATIONS" ]; do
         fi
     fi
 
+    # Step 3.5: Capture state hash before execution (SAFE-01)
+    hash_before=$(get_state_hash)
+    if [ -z "$hash_before" ]; then
+        log "WARNING: Could not hash STATE.md before iteration"
+    fi
+
     # Step 4: Build prompt (LOOP-04)
     prompt=$(build_prompt "$action")
     if [ -z "$prompt" ]; then
@@ -222,6 +232,26 @@ while [ "$iteration" -lt "$MAX_ITERATIONS" ]; do
         # Circuit breaker (Phase 2) will catch true stagnation
     fi
 
+    # Step 7.5: Circuit breaker — detect stagnation (SAFE-01, SAFE-02)
+    hash_after=$(get_state_hash)
+    if [ -n "$hash_before" ] && [ -n "$hash_after" ]; then
+        if [ "$hash_before" = "$hash_after" ]; then
+            consecutive_no_progress=$((consecutive_no_progress + 1))
+            log "No STATE.md change detected ($consecutive_no_progress/$CB_NO_PROGRESS_THRESHOLD)"
+
+            if [ "$consecutive_no_progress" -ge "$CB_NO_PROGRESS_THRESHOLD" ]; then
+                log "Circuit breaker tripped: No progress for $consecutive_no_progress consecutive iterations"
+                exit_reason="circuit_breaker"
+                break
+            fi
+        else
+            if [ "$consecutive_no_progress" -gt 0 ]; then
+                log "Progress detected after $consecutive_no_progress stale iteration(s), resetting circuit breaker"
+            fi
+            consecutive_no_progress=0
+        fi
+    fi
+
     # Step 8: Post-iteration delay
     if [ "$iteration" -lt "$MAX_ITERATIONS" ]; then
         log "Sleeping ${ITERATION_DELAY}s before next iteration..."
@@ -252,6 +282,9 @@ case "$exit_reason" in
         ;;
     max_iterations)
         exit 2
+        ;;
+    circuit_breaker)
+        exit 3
         ;;
     *)
         exit 1

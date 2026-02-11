@@ -206,6 +206,30 @@ while [ "$iteration" -lt "$MAX_ITERATIONS" ]; do
     action=$(determine_action)
     log "Iteration $iteration: Phase $GSD_PHASE_NUMBER, Action: $action"
 
+    # Step 2.5: Refuse to plan — unless plans already exist on disk (stale STATE.md)
+    if [ "$action" = "plan" ] || [ "$action" = "unknown" ]; then
+        # Check if plans exist on disk — STATE.md may be stale
+        check_phase="$GSD_PHASE_NUMBER"
+        # Phase 0 is pre-execution; check Phase 1 instead
+        if [ "$check_phase" -eq 0 ] 2>/dev/null; then
+            check_phase=1
+        fi
+
+        if phase_has_plans "$check_phase"; then
+            log "Overriding action: STATE.md says '$action' but PLAN.md files exist for phase $check_phase"
+            action="execute"
+            GSD_PHASE_NUMBER="$check_phase"
+        else
+            log "ERROR: Phase $GSD_PHASE_NUMBER ($GSD_PHASE_NAME) needs planning."
+            log "Planning requires human interaction and cannot run autonomously."
+            log "Run this in an interactive Claude Code session first:"
+            log "  /gsd:plan-phase $GSD_PHASE_NUMBER"
+            log "Then re-run gsd-loop to continue execution."
+            exit_reason="needs_planning"
+            break
+        fi
+    fi
+
     # Step 3: Check for completion
     if [ "$action" = "complete" ]; then
         # Check if ALL phases are complete or just current one
@@ -359,6 +383,9 @@ case "$exit_reason" in
         ;;
     circuit_breaker)
         exit 3
+        ;;
+    needs_planning)
+        exit 4
         ;;
     *)
         exit 1

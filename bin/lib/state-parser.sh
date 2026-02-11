@@ -137,3 +137,40 @@ get_state_hash() {
 
     return 0
 }
+
+# find_phase_dir — Locate the .planning/phases/NN-* directory for a given phase number
+# Usage: find_phase_dir <phase_number>
+# Returns: path on stdout, exit 1 if not found
+find_phase_dir() {
+    local phase_num="$1"
+    local padded
+    padded=$(printf '%02d' "$phase_num")
+
+    local match
+    match=$(compgen -G ".planning/phases/${padded}-*" 2>/dev/null | head -1)
+
+    if [ -n "$match" ] && [ -d "$match" ]; then
+        echo "$match"
+        return 0
+    fi
+
+    return 1
+}
+
+# phase_has_plans — Check if a phase directory contains PLAN.md files
+# Usage: phase_has_plans <phase_number>
+# Returns: 0 if at least one *-PLAN.md exists, 1 otherwise
+phase_has_plans() {
+    local phase_num="$1"
+    local phase_dir
+    phase_dir=$(find_phase_dir "$phase_num") || return 1
+
+    local plan_files
+    plan_files=$(compgen -G "${phase_dir}/*-PLAN.md" 2>/dev/null)
+
+    if [ -n "$plan_files" ]; then
+        return 0
+    fi
+
+    return 1
+}

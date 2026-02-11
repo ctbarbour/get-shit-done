@@ -110,7 +110,7 @@ describe('--dry-run flag', () => {
   });
 
   test('shows prompt without executing', () => {
-    // Create .planning/STATE.md
+    // Create .planning/STATE.md with execution status (not planning)
     const planningDir = path.join(tmpDir, '.planning');
     fs.mkdirSync(planningDir, { recursive: true });
     fs.writeFileSync(
@@ -121,7 +121,7 @@ describe('--dry-run flag', () => {
 
 Phase: 1 of 3 (Test Phase)
 Plan: 01 of 3
-Status: Ready to plan
+Status: Executing
 Last activity: 2026-02-11 — Test
 
 Progress: [░░░░░░░░░░] 0%
@@ -151,7 +151,44 @@ describe('--max-iterations flag', () => {
   });
 
   test('is accepted and displayed', () => {
-    // Create .planning/STATE.md
+    // Create .planning/STATE.md with execution status
+    const planningDir = path.join(tmpDir, '.planning');
+    fs.mkdirSync(planningDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(planningDir, 'STATE.md'),
+      `# Project State
+
+## Current Position
+
+Phase: 1 of 3 (Test Phase)
+Plan: 01 of 3
+Status: Executing
+Last activity: 2026-02-11 — Test
+
+Progress: [░░░░░░░░░░] 0%
+`
+    );
+    fs.writeFileSync(path.join(planningDir, 'ROADMAP.md'), '# Roadmap\n');
+
+    const result = run('--max-iterations 5 --dry-run', tmpDir);
+
+    assert.ok(result.success, 'should succeed');
+    assert.ok(result.stdout.includes('Max iterations: 5'), 'should display max iterations');
+  });
+});
+
+describe('planning refused', () => {
+  let tmpDir;
+
+  beforeEach(() => {
+    tmpDir = createTempProject();
+  });
+
+  afterEach(() => {
+    cleanup(tmpDir);
+  });
+
+  test('exits with error when phase needs planning', () => {
     const planningDir = path.join(tmpDir, '.planning');
     fs.mkdirSync(planningDir, { recursive: true });
     fs.writeFileSync(
@@ -170,10 +207,144 @@ Progress: [░░░░░░░░░░] 0%
     );
     fs.writeFileSync(path.join(planningDir, 'ROADMAP.md'), '# Roadmap\n');
 
-    const result = run('--max-iterations 5 --dry-run', tmpDir);
+    const result = run('', tmpDir);
 
-    assert.ok(result.success, 'should succeed');
-    assert.ok(result.stdout.includes('Max iterations: 5'), 'should display max iterations');
+    assert.ok(!result.success, 'should fail');
+    assert.strictEqual(result.exitCode, 4, 'should exit with code 4');
+    assert.ok(result.stdout.includes('needs planning'), 'should say phase needs planning');
+    assert.ok(result.stdout.includes('/gsd:plan-phase'), 'should tell user what command to run');
+  });
+});
+
+describe('disk-based plan detection', () => {
+  let tmpDir;
+
+  beforeEach(() => {
+    tmpDir = createTempProject();
+  });
+
+  afterEach(() => {
+    cleanup(tmpDir);
+  });
+
+  test('overrides to execute when plans exist on disk', () => {
+    const planningDir = path.join(tmpDir, '.planning');
+    fs.mkdirSync(planningDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(planningDir, 'STATE.md'),
+      `# Project State
+
+## Current Position
+
+Phase: 1 of 3 (Test Phase)
+Plan: 01 of 3
+Status: Ready to plan
+Last activity: 2026-02-11 — Test
+
+Progress: [░░░░░░░░░░] 0%
+`
+    );
+    fs.writeFileSync(path.join(planningDir, 'ROADMAP.md'), '# Roadmap\n');
+
+    // Create phase dir with a PLAN.md file
+    const phaseDir = path.join(planningDir, 'phases', '01-test-phase');
+    fs.mkdirSync(phaseDir, { recursive: true });
+    fs.writeFileSync(path.join(phaseDir, '01-01-PLAN.md'), '# Plan\n');
+
+    const result = run('--dry-run', tmpDir);
+
+    assert.ok(result.success, 'should succeed (exit 0)');
+    assert.strictEqual(result.exitCode, 0, 'should exit with code 0');
+    assert.ok(result.stdout.includes('Overriding action'), 'should log override message');
+  });
+
+  test('phase 0 checks phase 1 for plans', () => {
+    const planningDir = path.join(tmpDir, '.planning');
+    fs.mkdirSync(planningDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(planningDir, 'STATE.md'),
+      `# Project State
+
+## Current Position
+
+Phase: 0 of 3 (Pre-Execution)
+Plan: 00 of 3
+Status: Ready to plan
+Last activity: 2026-02-11 — Test
+
+Progress: [░░░░░░░░░░] 0%
+`
+    );
+    fs.writeFileSync(path.join(planningDir, 'ROADMAP.md'), '# Roadmap\n');
+
+    // Create phase 1 dir with a PLAN.md file
+    const phaseDir = path.join(planningDir, 'phases', '01-first-phase');
+    fs.mkdirSync(phaseDir, { recursive: true });
+    fs.writeFileSync(path.join(phaseDir, '01-01-PLAN.md'), '# Plan\n');
+
+    const result = run('--dry-run', tmpDir);
+
+    assert.ok(result.success, 'should succeed (exit 0)');
+    assert.strictEqual(result.exitCode, 0, 'should exit with code 0');
+    assert.ok(result.stdout.includes('phase 1'), 'should log phase 1 override');
+  });
+
+  test('still refuses when no phase directory exists', () => {
+    const planningDir = path.join(tmpDir, '.planning');
+    fs.mkdirSync(planningDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(planningDir, 'STATE.md'),
+      `# Project State
+
+## Current Position
+
+Phase: 1 of 3 (Test Phase)
+Plan: 01 of 3
+Status: Ready to plan
+Last activity: 2026-02-11 — Test
+
+Progress: [░░░░░░░░░░] 0%
+`
+    );
+    fs.writeFileSync(path.join(planningDir, 'ROADMAP.md'), '# Roadmap\n');
+    // No phase dirs created
+
+    const result = run('', tmpDir);
+
+    assert.ok(!result.success, 'should fail');
+    assert.strictEqual(result.exitCode, 4, 'should exit with code 4');
+    assert.ok(result.stdout.includes('needs planning'), 'should say needs planning');
+  });
+
+  test('refuses when phase dir exists but has no PLAN.md files', () => {
+    const planningDir = path.join(tmpDir, '.planning');
+    fs.mkdirSync(planningDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(planningDir, 'STATE.md'),
+      `# Project State
+
+## Current Position
+
+Phase: 1 of 3 (Test Phase)
+Plan: 01 of 3
+Status: Ready to plan
+Last activity: 2026-02-11 — Test
+
+Progress: [░░░░░░░░░░] 0%
+`
+    );
+    fs.writeFileSync(path.join(planningDir, 'ROADMAP.md'), '# Roadmap\n');
+
+    // Create phase dir with only RESEARCH.md (no PLAN.md)
+    const phaseDir = path.join(planningDir, 'phases', '01-test-phase');
+    fs.mkdirSync(phaseDir, { recursive: true });
+    fs.writeFileSync(path.join(phaseDir, 'RESEARCH.md'), '# Research\n');
+
+    const result = run('', tmpDir);
+
+    assert.ok(!result.success, 'should fail');
+    assert.strictEqual(result.exitCode, 4, 'should exit with code 4');
+    assert.ok(result.stdout.includes('needs planning'), 'should say needs planning');
   });
 });
 

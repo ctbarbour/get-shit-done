@@ -309,6 +309,44 @@ Then `/gsd:new-milestone` starts the next version — same flow as `new-project`
 
 ---
 
+### Autonomous Mode (gsd-loop)
+
+Once all phases are planned, you can hand off execution entirely:
+
+```bash
+# 1. Plan everything interactively
+/gsd:plan-phase 1
+/gsd:plan-phase 2
+/gsd:plan-phase 3
+
+# 2. Run the autonomous loop
+gsd-loop
+```
+
+`gsd-loop` wraps `claude -p` in a bash loop. It reads STATE.md, runs execute/verify for each phase, and advances through the milestone unattended. Walk away, come back to completed work.
+
+- **Execute + verify only** — refuses to plan (planning needs human input)
+- **Circuit breaker** — halts after 3 stale iterations to prevent token burn
+- **Per-iteration logs** — every Claude invocation saved to `.gsd-loop/logs/`
+- **Clean exit codes** — 0 (done), 2 (max iterations), 3 (circuit breaker), 4 (needs planning)
+
+```bash
+gsd-loop --verbose              # Detailed per-iteration diagnostics
+gsd-loop --dry-run              # Show next prompt without running
+gsd-loop --max-iterations 20   # Override default limit of 50
+```
+
+Install as a global command:
+
+```bash
+mkdir -p ~/.local/bin
+ln -sf /path/to/get-shit-done/bin/gsd-loop.sh ~/.local/bin/gsd-loop
+```
+
+See [docs/gsd-loop.md](docs/gsd-loop.md) for full documentation.
+
+---
+
 ### Quick Mode
 
 ```

@@ -14,25 +14,10 @@ build_prompt() {
 
     case "$action" in
         plan)
-            cat <<EOF
-You are executing an autonomous GSD loop iteration.
-
-Project directory: ${project_dir}
-Current state: Phase ${GSD_PHASE_NUMBER} of ${GSD_TOTAL_PHASES} — ${GSD_PHASE_NAME}
-Action: Plan this phase
-
-Instructions:
-1. Read .planning/STATE.md to confirm current position
-2. Read .planning/ROADMAP.md for phase details
-3. Run: /gsd:plan-phase ${GSD_PHASE_NUMBER}
-4. The plan-phase command will create PLAN.md files in the phase directory
-
-IMPORTANT:
-- You MUST invoke the /gsd:plan-phase command. Do not just analyze — execute.
-- After completion, STATE.md should reflect planning is done.
-- If /gsd:plan-phase is not available as a command, read the workflow at
-  get-shit-done/workflows/plan-phase.md and follow its steps manually.
-EOF
+            # Planning requires human interaction — the loop refuses this action
+            # in gsd-loop.sh before reaching prompt construction. Return empty
+            # string as a safety fallback.
+            echo ""
             ;;
 
         execute)
@@ -118,22 +103,8 @@ build_fallback_prompt() {
 
     case "$action" in
         plan)
-            cat <<EOF
-You are executing an autonomous GSD loop iteration.
-
-Project directory: ${project_dir}
-Current state: Phase ${GSD_PHASE_NUMBER} of ${GSD_TOTAL_PHASES} — ${GSD_PHASE_NAME}
-Action: Plan this phase
-
-Instructions:
-1. Read .planning/STATE.md to confirm current position
-2. Read .planning/ROADMAP.md for phase details
-3. Read get-shit-done/workflows/plan-phase.md
-4. Follow the workflow steps to create PLAN.md files for this phase
-5. Update STATE.md when planning is complete
-
-The workflow will guide you through research, plan creation, and state updates.
-EOF
+            # Planning requires human interaction — see build_prompt
+            echo ""
             ;;
 
         execute)

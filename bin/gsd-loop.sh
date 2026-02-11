@@ -333,7 +333,7 @@ log "Exit reason: $exit_reason"
 log "Circuit breaker: $consecutive_no_progress/$CB_NO_PROGRESS_THRESHOLD no-progress"
 log "Final state: Phase $GSD_PHASE_NUMBER, Status: $GSD_STATUS"
 if [ -d "$LOG_DIR" ]; then
-    log_count=$(ls -1 "$LOG_DIR"/*.log 2>/dev/null | wc -l | tr -d ' ')
+    log_count=$(find "$LOG_DIR" -maxdepth 1 -name "*.log" -type f 2>/dev/null | wc -l | tr -d ' ')
     log "Logs saved: $log_count file(s) in $LOG_DIR/"
     if [ -n "$ITERATION_LOG" ]; then
         log "Latest log: $ITERATION_LOG"

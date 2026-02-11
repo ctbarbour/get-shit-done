@@ -40,6 +40,7 @@ cleanup() {
     log "=== GSD Loop Summary ==="
     log "Iterations completed: $iteration"
     log "Exit reason: interrupted"
+    log "Circuit breaker: $consecutive_no_progress consecutive no-progress"
     if [ -n "${GSD_PHASE_NUMBER:-}" ]; then
         log "Final state: Phase $GSD_PHASE_NUMBER, Status: ${GSD_STATUS:-unknown}"
     fi
@@ -146,6 +147,7 @@ log "Phase: ${GSD_PHASE_NUMBER} of ${GSD_TOTAL_PHASES} (${GSD_PHASE_NAME})"
 log "Status: ${GSD_STATUS}"
 log "Progress: ${GSD_PROGRESS}%"
 log "Max iterations: ${MAX_ITERATIONS}"
+log "No-progress threshold: ${CB_NO_PROGRESS_THRESHOLD}"
 
 if [ "$VERBOSE" = true ]; then
     log "Verbose mode enabled"
@@ -162,6 +164,11 @@ exit_reason="max_iterations"
 
 while [ "$iteration" -lt "$MAX_ITERATIONS" ]; do
     iteration=$((iteration + 1))
+
+    # Warn on last iteration
+    if [ "$iteration" -eq "$MAX_ITERATIONS" ]; then
+        log "WARNING: This is the final iteration ($MAX_ITERATIONS/$MAX_ITERATIONS)"
+    fi
 
     # Step 1: Re-parse state (LOOP-02)
     # Re-read STATE.md every iteration — never trust previous iteration's state
@@ -252,6 +259,16 @@ while [ "$iteration" -lt "$MAX_ITERATIONS" ]; do
         fi
     fi
 
+    # Step 7.6: Re-check milestone completion after Claude may have updated STATE.md (SAFE-03)
+    # Re-parse to pick up any changes Claude made this iteration
+    if parse_state_file ".planning/STATE.md" 2>/dev/null; then
+        if is_milestone_complete; then
+            exit_reason="milestone_complete"
+            log "Milestone complete detected after iteration $iteration"
+            break
+        fi
+    fi
+
     # Step 8: Post-iteration delay
     if [ "$iteration" -lt "$MAX_ITERATIONS" ]; then
         log "Sleeping ${ITERATION_DELAY}s before next iteration..."
@@ -264,6 +281,7 @@ echo ""
 log "=== GSD Loop Summary ==="
 log "Iterations completed: $iteration"
 log "Exit reason: $exit_reason"
+log "Circuit breaker: $consecutive_no_progress/$CB_NO_PROGRESS_THRESHOLD no-progress"
 log "Final state: Phase $GSD_PHASE_NUMBER, Status: $GSD_STATUS"
 
 # Set exit code based on reason

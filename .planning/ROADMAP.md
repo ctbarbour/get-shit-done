@@ -59,10 +59,11 @@ Plans:
   3. Script prints exit summary showing iteration count, final state, and exit reason
   4. Script supports --verbose flag that displays detailed progress for each iteration
   5. Script accepts --max-iterations flag to override default iteration limit (50)
-**Plans**: TBD
+**Plans:** 2 plans
 
 Plans:
-- TBD (will be defined during phase planning)
+- [ ] 03-01-PLAN.md — Per-iteration logging, verbose mode enhancement, exit summary enhancement
+- [ ] 03-02-PLAN.md — Symlink-safe CLI installation and automated test suite
 
 ## Progress
 
@@ -73,4 +74,4 @@ Phases execute in numeric order: 1 → 2 → 3
 |-------|----------------|--------|-----------|
 | 1. Core Loop + State Integration | 2/2 | ✓ Complete | 2026-02-10 |
 | 2. Circuit Breaker + Safety | 1/1 | ✓ Complete | 2026-02-11 |
-| 3. Production Polish | 0/? | Not started | - |
+| 3. Production Polish | 0/2 | Not started | - |

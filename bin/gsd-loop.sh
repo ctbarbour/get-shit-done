@@ -45,6 +45,9 @@ cleanup() {
     if [ -n "${GSD_PHASE_NUMBER:-}" ]; then
         log "Final state: Phase $GSD_PHASE_NUMBER, Status: ${GSD_STATUS:-unknown}"
     fi
+    if [ -n "${ITERATION_LOG:-}" ]; then
+        log "Latest log: $ITERATION_LOG"
+    fi
     exit 130
 }
 
@@ -226,11 +229,16 @@ while [ "$iteration" -lt "$MAX_ITERATIONS" ]; do
         break
     fi
 
-    # Step 6: Verbose mode - show prompt before execution
+    # Step 6: Verbose mode - show detailed pre-invocation context (OBSV-03)
     if [ "$VERBOSE" = "true" ]; then
-        log "Prompt:"
-        echo "$prompt"
-        echo "---"
+        log "--- Iteration $iteration Detail ---"
+        log "Phase: $GSD_PHASE_NUMBER ($GSD_PHASE_NAME)"
+        log "Status: $GSD_STATUS"
+        log "Progress: $GSD_PROGRESS%"
+        log "Action: $action"
+        log "State hash: $hash_before"
+        log "Log file: $ITERATION_LOG"
+        echo ""
     fi
 
     # Step 7: Invoke Claude (LOOP-01, LOOP-05, OBSV-01)
@@ -268,6 +276,19 @@ while [ "$iteration" -lt "$MAX_ITERATIONS" ]; do
         fi
     fi
 
+    # Verbose mode - show post-invocation results (OBSV-03)
+    if [ "$VERBOSE" = "true" ]; then
+        log "Claude exit code: $claude_exit_code"
+        log "State hash after: $hash_after"
+        if [ "$hash_before" = "$hash_after" ]; then
+            log "Progress: No change detected"
+        else
+            log "Progress: State changed"
+        fi
+        log "Output saved to: $ITERATION_LOG"
+        echo ""
+    fi
+
     # Step 7.6: Re-check milestone completion after Claude may have updated STATE.md (SAFE-03)
     # Re-parse to pick up any changes Claude made this iteration
     if parse_state_file ".planning/STATE.md" 2>/dev/null; then
@@ -292,6 +313,13 @@ log "Iterations completed: $iteration"
 log "Exit reason: $exit_reason"
 log "Circuit breaker: $consecutive_no_progress/$CB_NO_PROGRESS_THRESHOLD no-progress"
 log "Final state: Phase $GSD_PHASE_NUMBER, Status: $GSD_STATUS"
+if [ -d "$LOG_DIR" ]; then
+    log_count=$(ls -1 "$LOG_DIR"/*.log 2>/dev/null | wc -l | tr -d ' ')
+    log "Logs saved: $log_count file(s) in $LOG_DIR/"
+    if [ -n "$ITERATION_LOG" ]; then
+        log "Latest log: $ITERATION_LOG"
+    fi
+fi
 
 # Set exit code based on reason
 case "$exit_reason" in

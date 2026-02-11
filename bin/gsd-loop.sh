@@ -5,7 +5,17 @@
 set -euo pipefail
 
 # Script directory detection (for sourcing lib files)
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Resolve symlinks to find actual script location
+SCRIPT_SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SCRIPT_SOURCE" ]; do
+    SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_SOURCE")" && pwd)"
+    SCRIPT_SOURCE="$(readlink "$SCRIPT_SOURCE")"
+    # Handle relative symlinks
+    if [[ "$SCRIPT_SOURCE" != /* ]]; then
+        SCRIPT_SOURCE="$SCRIPT_DIR/$SCRIPT_SOURCE"
+    fi
+done
+SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_SOURCE")" && pwd)"
 
 # Source library files
 source "${SCRIPT_DIR}/lib/state-parser.sh"
@@ -85,6 +95,15 @@ EXAMPLES:
   gsd-loop.sh --verbose          # Run with verbose output
   gsd-loop.sh --dry-run          # Show next action without executing
   gsd-loop.sh --max-iterations 10  # Limit to 10 iterations
+
+INSTALLATION:
+  To install gsd-loop as a global command:
+    mkdir -p ~/.local/bin
+    ln -sf "$(cd "$(dirname "$0")" && pwd)/gsd-loop.sh" ~/.local/bin/gsd-loop
+    # Ensure ~/.local/bin is in your PATH
+
+  To uninstall:
+    rm ~/.local/bin/gsd-loop
 
 EOF
 }

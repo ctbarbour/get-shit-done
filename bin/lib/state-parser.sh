@@ -146,13 +146,13 @@ find_phase_dir() {
     local padded
     padded=$(printf '%02d' "$phase_num")
 
-    local match
-    match=$(compgen -G ".planning/phases/${padded}-*" 2>/dev/null | head -1)
-
-    if [ -n "$match" ] && [ -d "$match" ]; then
-        echo "$match"
-        return 0
-    fi
+    local dir
+    for dir in .planning/phases/${padded}-*; do
+        if [ -d "$dir" ]; then
+            echo "$dir"
+            return 0
+        fi
+    done
 
     return 1
 }
@@ -165,12 +165,12 @@ phase_has_plans() {
     local phase_dir
     phase_dir=$(find_phase_dir "$phase_num") || return 1
 
-    local plan_files
-    plan_files=$(compgen -G "${phase_dir}/*-PLAN.md" 2>/dev/null)
-
-    if [ -n "$plan_files" ]; then
-        return 0
-    fi
+    local f
+    for f in "${phase_dir}"/*-PLAN.md; do
+        if [ -f "$f" ]; then
+            return 0
+        fi
+    done
 
     return 1
 }
